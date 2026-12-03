@@ -6,7 +6,10 @@ use defmt_rtt as _;
 use embassy_executor::Spawner;
 use embassy_stm32::gpio::{Input, Level, OutputOpenDrain, OutputType, Pull, Speed};
 use embassy_stm32::time::khz;
-use embassy_stm32::timer::simple_pwm::{PwmPin, SimplePwm};
+use embassy_stm32::timer::Channel;
+use embassy_stm32::timer::complementary_pwm::{ComplementaryPwm, ComplementaryPwmPin};
+use embassy_stm32::timer::low_level::CountingMode;
+use embassy_stm32::timer::simple_pwm::PwmPin;
 use embassy_time::Timer;
 use panic_probe as _;
 
@@ -17,44 +20,67 @@ async fn main(_spawner: Spawner) {
 
     let mut grid = OutputOpenDrain::new(p.PA15, Level::High, Speed::Low);
 
-    let mut hall1 = Input::new(p.PB6, Pull::Down);
-    let mut hall2 = Input::new(p.PB7, Pull::Down);
-    let mut hall3 = Input::new(p.PB8, Pull::Down);
+    let hall1 = Input::new(p.PB6, Pull::Down);
+    let hall2 = Input::new(p.PB7, Pull::Down);
+    let hall3 = Input::new(p.PB8, Pull::Down);
 
     let pwmpin1 = PwmPin::new(p.PA8, OutputType::PushPull);
     let pwmpin2 = PwmPin::new(p.PA9, OutputType::PushPull);
     let pwmpin3 = PwmPin::new(p.PA10, OutputType::PushPull);
-    let pwmpin1n = PwmPin::new(p.PC13, OutputType::PushPull);
-    let pwmpin2n = PwmPin::new(p.PA12, OutputType::PushPull);
-    let pwmpin3n = PwmPin::new(p.PB15, OutputType::PushPull);
+    let pwmpin1n = ComplementaryPwmPin::new(p.PC13, OutputType::PushPull);
+    let pwmpin2n = ComplementaryPwmPin::new(p.PA12, OutputType::PushPull);
+    let pwmpin3n = ComplementaryPwmPin::new(p.PB15, OutputType::PushPull);
 
-    let mut pwm = SimplePwm::new(
+    let mut pwm = ComplementaryPwm::new(
         p.TIM1,
         Some(pwmpin1),
+        Some(pwmpin1n),
         Some(pwmpin2),
+        Some(pwmpin2n),
         Some(pwmpin3),
+        Some(pwmpin3n),
+        None,
         None,
         khz(10),
-        Default::default(),
+        CountingMode::EdgeAlignedUp,
     );
-    let mut ch1 = pwm.ch1();
-    ch1.enable();
 
-    info!("PWM initialized");
-    info!("PWM max duty {}", ch1.max_duty_cycle());
+    pwm.set_dead_time(100);
+    // 4. Retrieve max duty cycle and set initial 50% duty across all three phases
+    let max_duty = pwm.get_max_duty();
+    let mut initial_duty = max_duty / 2;
+
+    info!("Max duty cycle: {}", max_duty);
+
+    pwm.set_duty(Channel::Ch1, initial_duty);
+    pwm.set_duty(Channel::Ch2, initial_duty);
+    pwm.set_duty(Channel::Ch3, initial_duty);
+
+    // 5. Enable the channels
+    pwm.enable(Channel::Ch1);
+    pwm.enable(Channel::Ch2);
+    pwm.enable(Channel::Ch3);
 
     info!("grid on!");
-    grid.set_high();
+    grid.set_low();
 
     loop {
         // pwm
-        ch1.set_duty_cycle_fully_off();
-        Timer::after_millis(300).await;
-        ch1.set_duty_cycle_fraction(1, 4);
-        Timer::after_millis(300).await;
-        ch1.set_duty_cycle_fraction(1, 2);
-        Timer::after_millis(300).await;
-        ch1.set_duty_cycle(ch1.max_duty_cycle() - 1);
-        Timer::after_millis(300).await;
+        Timer::after_millis(1000).await;
+
+        initial_duty = (initial_duty + 100) % max_duty;
+
+        info!("Duty cycle: {}", initial_duty);
+
+        pwm.set_duty(Channel::Ch1, initial_duty);
+        pwm.set_duty(Channel::Ch2, initial_duty);
+        pwm.set_duty(Channel::Ch3, initial_duty);
+
+        info!(
+            "hall sensors: {}, {}, {}",
+            hall1.is_high(),
+            hall2.is_high(),
+            hall3.is_high()
+        );
     }
 }
