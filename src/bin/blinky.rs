@@ -4,7 +4,9 @@
 use defmt::*;
 use defmt_rtt as _;
 use embassy_executor::Spawner;
-use embassy_stm32::gpio::{Input, Level, OutputOpenDrain, OutputType, Pull, Speed};
+use embassy_stm32::exti::{self, ExtiInput};
+use embassy_stm32::bind_interrupts;
+use embassy_stm32::gpio::{ Level, OutputOpenDrain, OutputType, Pull, Speed};
 use embassy_stm32::time::khz;
 use embassy_stm32::timer::Channel;
 use embassy_stm32::timer::complementary_pwm::{ComplementaryPwm, ComplementaryPwmPin};
@@ -13,16 +15,24 @@ use embassy_stm32::timer::simple_pwm::PwmPin;
 use embassy_time::Timer;
 use panic_probe as _;
 
+mod clock;
+
+bind_interrupts!(
+    pub struct Irqs{
+        EXTI9_5 => exti::InterruptHandler<embassy_stm32::interrupt::typelevel::EXTI9_5>;
+});
+
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
-    let p = embassy_stm32::init(Default::default());
+    let p = crate::clock::init_periphs();
+
     info!("Hello World!");
 
     let mut grid = OutputOpenDrain::new(p.PA15, Level::High, Speed::Low);
 
-    let hall1 = Input::new(p.PB6, Pull::Down);
-    let hall2 = Input::new(p.PB7, Pull::Down);
-    let hall3 = Input::new(p.PB8, Pull::Down);
+    let mut hall1 = ExtiInput::new(p.PB6, p.EXTI6, Pull::Down, Irqs);
+    let mut hall2 = ExtiInput::new(p.PB7, p.EXTI7, Pull::Down, Irqs);
+    let mut hall3 = ExtiInput::new(p.PB8, p.EXTI8, Pull::Down, Irqs);
 
     let pwmpin1 = PwmPin::new(p.PA8, OutputType::PushPull);
     let pwmpin2 = PwmPin::new(p.PA9, OutputType::PushPull);
@@ -76,6 +86,22 @@ async fn main(_spawner: Spawner) {
         pwm.set_duty(Channel::Ch2, initial_duty);
         pwm.set_duty(Channel::Ch3, initial_duty);
 
+        hall1.wait_for_rising_edge().await;
+
+        info!(
+            "hall sensors: {}, {}, {}",
+            hall1.is_high(),
+            hall2.is_high(),
+            hall3.is_high()
+        );
+        hall2.wait_for_rising_edge().await;
+        info!(
+            "hall sensors: {}, {}, {}",
+            hall1.is_high(),
+            hall2.is_high(),
+            hall3.is_high()
+        );
+        hall3.wait_for_rising_edge().await;
         info!(
             "hall sensors: {}, {}, {}",
             hall1.is_high(),
