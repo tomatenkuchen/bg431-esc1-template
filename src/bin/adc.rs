@@ -9,34 +9,16 @@ use embassy_stm32::adc::{Adc, AdcChannel, SampleTime};
 use embassy_time::Timer;
 use panic_probe as _;
 
-#[embassy_executor::main]
-async fn main(_spawner: Spawner) {
-    let mut config = Config::default();
-    {
-        use embassy_stm32::rcc::*;
-        config.rcc.pll = Some(Pll {
-            source: PllSource::Hsi,
-            prediv: PllPreDiv::Div4,
-            mul: PllMul::Mul85,
-            divp: None,
-            divq: None,
-            // Main system clock at 170 MHz
-            divr: Some(PllRDiv::Div2),
-        });
-        config.rcc.mux.adc12sel = mux::Adcsel::Sys;
-        config.rcc.sys = Sysclk::Pll1R;
-    }
-    let mut p = embassy_stm32::init(config);
-    info!("Hello World!");
-
-    let mut adc = Adc::new_blocking(p.ADC2, Default::default());
-
-    let mut adc_temp = Adc::new_blocking(p.ADC1, Default::default());
+#[embassy_executor::task]
+async fn adc_task(
+    adc1: Adc<'static, embassy_stm32::peripherals::ADC1>,
+    adc2: Adc<'static, embassy_stm32::peripherals::ADC2>,
+) {
     let mut temperature = adc_temp.enable_temperature();
 
     loop {
-        let measured = adc.blocking_read(p.PA7.reborrow_adc(), SampleTime::Cycles24_5);
-        let temperature = adc_temp.blocking_read(temperature.reborrow_adc(), SampleTime::Cycles24_5);
+        let measured = adc.blocking_read(p.PA7.reborrow(), SampleTime::CYCLES24_5);
+        let temperature = adc_temp.blocking_read(temperature.reborrow(), SampleTime::CYCLES24_5);
         info!("measured: {}", measured);
         info!("temperature: {}", temperature);
         Timer::after_millis(500).await;
