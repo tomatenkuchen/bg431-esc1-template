@@ -7,13 +7,12 @@ use embassy_executor::Spawner;
 use embassy_stm32::adc::Adc;
 use embassy_stm32::bind_interrupts;
 use embassy_stm32::exti::{self, ExtiInput};
-use embassy_stm32::gpio::{Level, OutputOpenDrain, OutputType, Pull, Speed};
+use embassy_stm32::gpio::{OutputType, Pull};
 use embassy_stm32::time::khz;
 use embassy_stm32::timer::Channel;
 use embassy_stm32::timer::complementary_pwm::{ComplementaryPwm, ComplementaryPwmPin};
 use embassy_stm32::timer::low_level::CountingMode;
 use embassy_stm32::timer::simple_pwm::PwmPin;
-use embassy_time::Timer;
 use panic_probe as _;
 
 mod adc;
@@ -69,16 +68,16 @@ async fn main(spawner: Spawner) {
     inverter.enable(Channel::Ch2);
     inverter.enable(Channel::Ch3);
 
-    spawner.spawn(pwm::pwm_task(inverter)).unwrap();
+    spawner.spawn(pwm::pwm_task(inverter).unwrap());
 
     let mut hall1 = ExtiInput::new(p.PB6, p.EXTI6, Pull::Down, Irqs);
     let mut hall2 = ExtiInput::new(p.PB7, p.EXTI7, Pull::Down, Irqs);
     let mut hall3 = ExtiInput::new(p.PB8, p.EXTI8, Pull::Down, Irqs);
 
-    spawner.spawn(hall::hall_task(hall1, hall2, hall3)).unwrap();
+    spawner.spawn(hall::hall_task(hall1, hall2, hall3).unwrap());
 
     let mut adc1 = Adc::new(p.ADC1, Default::default());
     let mut adc2 = Adc::new(p.ADC2, Default::default());
 
-    spawner.spawn(adc::adc_task(adc1, adc2)).unwrap();
+    spawner.spawn(adc::adc_task(adc1, adc2, p.PA7).unwrap());
 }

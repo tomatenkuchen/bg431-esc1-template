@@ -1,5 +1,3 @@
-#![no_std]
-
 use embassy_stm32::Config;
 use panic_probe as _;
 

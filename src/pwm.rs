@@ -1,22 +1,13 @@
-#![no_std]
-#![no_main]
-
 use defmt::*;
 use defmt_rtt as _;
-use embassy_executor::Spawner;
-use embassy_stm32::bind_interrupts;
-use embassy_stm32::exti::{self, ExtiInput};
-use embassy_stm32::gpio::{Level, OutputOpenDrain, OutputType, Pull, Speed};
-use embassy_stm32::time::khz;
+use embassy_stm32::peripherals;
 use embassy_stm32::timer::Channel;
-use embassy_stm32::timer::complementary_pwm::{ComplementaryPwm, ComplementaryPwmPin};
-use embassy_stm32::timer::low_level::CountingMode;
-use embassy_stm32::timer::simple_pwm::PwmPin;
+use embassy_stm32::timer::complementary_pwm::ComplementaryPwm;
 use embassy_time::Timer;
 use panic_probe as _;
 
 #[embassy_executor::task]
-async fn pwm_task(mut pwm: ComplementaryPwm) {
+pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
     let max_duty = pwm.get_max_duty();
     let mut initial_duty = max_duty / 2;
 
