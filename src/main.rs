@@ -55,7 +55,7 @@ async fn main(spawner: Spawner) {
     inverter.set_dead_time(100);
     // 4. Retrieve max duty cycle and set initial 50% duty across all three phases
     let max_duty = inverter.get_max_duty();
-    let mut initial_duty = max_duty / 2;
+    let initial_duty = max_duty / 2;
 
     info!("Max duty cycle: {}", max_duty);
 
@@ -70,14 +70,15 @@ async fn main(spawner: Spawner) {
 
     spawner.spawn(pwm::pwm_task(inverter).unwrap());
 
-    let mut hall1 = ExtiInput::new(p.PB6, p.EXTI6, Pull::Down, Irqs);
-    let mut hall2 = ExtiInput::new(p.PB7, p.EXTI7, Pull::Down, Irqs);
-    let mut hall3 = ExtiInput::new(p.PB8, p.EXTI8, Pull::Down, Irqs);
+    let hall1 = ExtiInput::new(p.PB6, p.EXTI6, Pull::Down, Irqs);
+    let hall2 = ExtiInput::new(p.PB7, p.EXTI7, Pull::Down, Irqs);
+    let hall3 = ExtiInput::new(p.PB8, p.EXTI8, Pull::Down, Irqs);
 
     spawner.spawn(hall::hall_task(hall1, hall2, hall3).unwrap());
 
-    let mut adc1 = Adc::new(p.ADC1, Default::default());
-    let mut adc2 = Adc::new(p.ADC2, Default::default());
+    let adc1 = Adc::new(p.ADC1, Default::default());
+    let adc2 = Adc::new(p.ADC2, Default::default());
 
-    spawner.spawn(adc::adc_task(adc1, adc2, p.PA7).unwrap());
+    let adcpin = p.PA7;
+    spawner.spawn(adc::adc_task(adc1, adc2, adcpin).unwrap());
 }
