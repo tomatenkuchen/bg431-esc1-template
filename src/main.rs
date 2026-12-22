@@ -48,11 +48,11 @@ async fn main(spawner: Spawner) {
         Some(pwmpin3n),
         None,
         None,
-        khz(10),
+        khz(100),
         CountingMode::EdgeAlignedUp,
     );
 
-    inverter.set_dead_time(100);
+    inverter.set_dead_time(50);
     // 4. Retrieve max duty cycle and set initial 50% duty across all three phases
     let max_duty = inverter.get_max_duty();
     let initial_duty = max_duty / 2;

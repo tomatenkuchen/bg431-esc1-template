@@ -15,6 +15,7 @@ pub fn init_periphs() -> embassy_stm32::Peripherals {
             // Main system clock at 170 MHz
             divr: Some(PllRDiv::DIV2),
         });
+        config.rcc.mux.adc12sel = mux::Adcsel::SYS;
         config.rcc.sys = Sysclk::PLL1_R;
     }
 
