@@ -29,28 +29,25 @@ use embassy_stm32::{
 use embassy_time::Timer;
 use micromath::F32Ext;
 use panic_probe as _;
-use uom::si::electric_current::ampere;
-use uom::si::electric_potential::volt;
-use uom::si::electrical_resistance::{kiloohm, ohm};
-use uom::si::f32::ElectricCurrent;
-use uom::si::f32::ElectricPotential;
-use uom::si::f32::ElectricalResistance;
-use uom::si::f32::Ratio;
-use uom::si::f32::ThermodynamicTemperature;
-use uom::si::ratio::ratio;
-use uom::si::thermodynamic_temperature::{degree_celsius, kelvin};
+use uom::si::{
+    electric_potential::volt,
+    electrical_resistance::kiloohm,
+    f32::{ElectricPotential, ElectricalResistance, ThermodynamicTemperature},
+    ratio::ratio,
+    thermodynamic_temperature::{degree_celsius, kelvin},
+};
 
 const ADC_MAX: f32 = 4095.0;
-const VREF_volt: f32 = 3.3;
-const BEMF_R2_kOhm: f32 = 22.0;
-const BEMF_R1_kOhm: f32 = 100.0;
-const VBUS_R2_kOhm: f32 = 18.0;
-const VBUS_R1_kOhm: f32 = 169.0;
-const R_NTC_25C_kOhm: f32 = 10.0;
-const R_DIV_kOhm: f32 = 4.7;
+const VREF_VOLT: f32 = 3.3;
+const BEMF_R2_KOHM: f32 = 22.0;
+const BEMF_R1_KOHM: f32 = 100.0;
+const VBUS_R2_KOHM: f32 = 18.0;
+const VBUS_R1_KOHM: f32 = 169.0;
+const R_NTC_25C_KOHM: f32 = 10.0;
+const R_DIV_KOHM: f32 = 4.7;
 const T_NTC_NORMAL_C: f32 = 25.0;
 const NTC_BETA_K: f32 = 3950.0; // Assumed; replace with the thermistor's datasheet value.
-const R_SHUNT_mOhm: f32 = 3.0;
+// const R_SHUNT_OHM: f32 = 0.003;
 
 #[embassy_executor::task]
 pub async fn adc_task(
@@ -71,11 +68,11 @@ pub async fn adc_task(
         let poti_adc = adc1.blocking_read(&mut pin_poti, SampleTime::CYCLES24_5) as f32;
         let ntc_adc = adc1.blocking_read(&mut pin_ntc, SampleTime::CYCLES24_5) as f32;
 
-        let vref = ElectricPotential::new::<volt>(VREF_volt);
-        let bemf_r1 = ElectricalResistance::new::<kiloohm>(BEMF_R1_kOhm);
-        let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_kOhm);
-        let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_kOhm);
-        let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_kOhm);
+        let vref = ElectricPotential::new::<volt>(VREF_VOLT);
+        let bemf_r1 = ElectricalResistance::new::<kiloohm>(BEMF_R1_KOHM);
+        let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_KOHM);
+        let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_KOHM);
+        let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
 
         let vbus = vbus_adc * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
         let bemf1 = bemf1_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
@@ -107,8 +104,8 @@ pub async fn adc_task(
 /// # Returns
 /// The calculated temperature as a `ThermodynamicTemperature`
 fn temperature_from_adc(temp_raw: f32, vref: &ElectricPotential) -> ThermodynamicTemperature {
-    let r_div = ElectricalResistance::new::<kiloohm>(R_DIV_kOhm);
-    let r_ntc_25c = ElectricalResistance::new::<kiloohm>(R_NTC_25C_kOhm);
+    let r_div = ElectricalResistance::new::<kiloohm>(R_DIV_KOHM);
+    let r_ntc_25c = ElectricalResistance::new::<kiloohm>(R_NTC_25C_KOHM);
     let t_ntc_normal = ThermodynamicTemperature::new::<degree_celsius>(T_NTC_NORMAL_C);
 
     let v_ntc = temp_raw * *vref / ADC_MAX;
