@@ -1,4 +1,4 @@
-[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+[target.thumbv7em-none-eabi]
 runner = "probe-rs run --chip STM32G431CBUx"
 
 [build]
