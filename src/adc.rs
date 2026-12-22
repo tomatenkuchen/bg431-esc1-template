@@ -1,3 +1,8 @@
+//! ADC task for reading various analog inputs asynchronously.
+//! the following signals are read by ADC:
+//! - ADC1
+//!   - V-bus (divider 18:187)
+//!   -
 use defmt::*;
 use defmt_rtt as _;
 use embassy_stm32::{

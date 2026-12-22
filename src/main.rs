@@ -79,6 +79,12 @@ async fn main(spawner: Spawner) {
     let adc1 = Adc::new(p.ADC1, Default::default());
     let adc2 = Adc::new(p.ADC2, Default::default());
 
-    let adcpin = p.PA7;
+    let adc_vbus = p.PA0;
+    let adc_i1 = p.PA2;
+    let adc_bemf1 = p.PA4;
+    let adc_i2 = p.PA6;
+    let adc_bemf2 = p.PC4;
+    let adc_bemf3 = p.PB11;
+    let adc_poti = p.PB12;
     spawner.spawn(adc::adc_task(adc1, adc2, adcpin).unwrap());
 }
