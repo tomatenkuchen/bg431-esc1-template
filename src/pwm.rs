@@ -33,15 +33,6 @@ use uom::si::{
 
 const SQRT_3: f32 = 1.7320508075688772;
 
-/// symmetric clarke transformation from abc to alpha-beta
-/// transforming a 3 phase system to a 2 dimensional plane.
-fn abc2ab(a: f32, b: f32, _c: f32) -> (f32, f32) {
-    let alpha: f32 = a;
-    let beta: f32 = a / SQRT_3 + 2. * b / SQRT_3;
-
-    (alpha, beta)
-}
-
 /// symmetric clarke transformation from alpha-beta to abc
 /// transforming a 2 dimensional plane back to a 3 phase system.
 fn ab2abc(alpha: f32, beta: f32) -> (f32, f32, f32) {
