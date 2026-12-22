@@ -1,8 +1,22 @@
 //! ADC task for reading various analog inputs asynchronously.
 //! the following signals are read by ADC:
-//! - ADC1
-//!   - V-bus (divider 18:187)
-//!   -
+//!
+//! | ADC | Signal | Pin  | ADC Channel | Comment |
+//! |-----|--------|------|-------------|---------|
+//! | ADC1 | V-bus | PA0  | IN1  | Divider 18:187 |
+//! | ADC2 | BEMF1 | PA4  | IN17 | Divider 22:122 |
+//! | ADC2 | BEMF2 | PC4  | IN5  | Divider 22:122 |
+//! | ADC2 | BEMF3 | PB11 | IN14 | Divider 22:122 |
+//! | ADC1 | POTI  | PB12 | IN11 | 0 - 3.3V       |
+//! | ADC1 | NTC   | PB14 | IN5  | 47:100 25°C    |
+//! | ADC1 | I1    |  -   | VOPAMP1 | variable    |
+//! | ADC2 | I2    |  -   | VOPAMP2 | variable    |
+//! | ADC2 | I3    |  -   | VOPAMP3 | variable    |
+//!
+//! current sensing is dependant on opamp amplification. since shunts run on 3mOhm
+//! there ample room for amplification variance for stronger and weaker motor currents.
+//!
+
 use defmt::*;
 use defmt_rtt as _;
 use embassy_stm32::{
