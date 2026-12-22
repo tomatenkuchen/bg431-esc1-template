@@ -16,6 +16,10 @@
 //! current sensing is dependant on opamp amplification. since shunts run on 3mOhm
 //! there ample room for amplification variance for stronger and weaker motor currents.
 //!
+//! todo:
+//! - [ ] connect adc input with opamp outputs
+//! - [ ] configure adc seqeuence for dma powered reading
+//! - [ ] trigger adc measurement with every PWM cycle
 
 extern crate uom;
 
