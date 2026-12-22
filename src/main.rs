@@ -1,3 +1,28 @@
+//! # BG431 ESC1 Template
+//!
+//! Template project for the BG431 ESC1 motor controller. It should make
+//! working with motor control easier, at least using this board.
+//!
+//! on the lower level there are the following modules:
+//! - ADC for reading analog inputs
+//! - PWM for controlling complementary PWM signals
+//! - Hall for reading hall sensor inputs
+//! - Clock for initializing system clocks
+//!
+//! higher level (not yet implemented, todo) I plan on implementing the following modules:
+//! - Inverter
+//!   - 3 phase voltage output
+//!   - 3 phase current feedback
+//! - motor state estimation
+//!   - hall sensor read
+//!   - observer for estimating rotor position and speed
+//! - control
+//!   - pid controller for speed and torque control
+//!   - reference speed input
+//! - com
+//!   - can interface for speed input and power display
+//!   - poti input
+
 #![no_std]
 #![no_main]
 
@@ -80,11 +105,15 @@ async fn main(spawner: Spawner) {
     let adc2 = Adc::new(p.ADC2, Default::default());
 
     let adc_vbus = p.PA0;
-    let adc_i1 = p.PA2;
     let adc_bemf1 = p.PA4;
-    let adc_i2 = p.PA6;
     let adc_bemf2 = p.PC4;
     let adc_bemf3 = p.PB11;
     let adc_poti = p.PB12;
-    spawner.spawn(adc::adc_task(adc1, adc2, adcpin).unwrap());
+    let adc_ntc = p.PB14;
+    spawner.spawn(
+        adc::adc_task(
+            adc1, adc2, adc_vbus, adc_bemf1, adc_bemf2, adc_bemf3, adc_poti, adc_ntc,
+        )
+        .unwrap(),
+    );
 }
