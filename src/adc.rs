@@ -17,6 +17,8 @@
 //! there ample room for amplification variance for stronger and weaker motor currents.
 //!
 
+extern crate uom;
+
 use defmt::*;
 use defmt_rtt as _;
 use embassy_stm32::{
@@ -25,7 +27,30 @@ use embassy_stm32::{
     peripherals::{ADC1, ADC2, PA0, PA4, PB11, PB12, PB14, PC4},
 };
 use embassy_time::Timer;
+use micromath::F32Ext;
 use panic_probe as _;
+use uom::si::electric_current::ampere;
+use uom::si::electric_potential::volt;
+use uom::si::electrical_resistance::{kiloohm, ohm};
+use uom::si::f32::ElectricCurrent;
+use uom::si::f32::ElectricPotential;
+use uom::si::f32::ElectricalResistance;
+use uom::si::f32::Ratio;
+use uom::si::f32::ThermodynamicTemperature;
+use uom::si::ratio::ratio;
+use uom::si::thermodynamic_temperature::{degree_celsius, kelvin};
+
+const ADC_MAX: f32 = 4095.0;
+const VREF_volt: f32 = 3.3;
+const BEMF_R2_kOhm: f32 = 22.0;
+const BEMF_R1_kOhm: f32 = 100.0;
+const VBUS_R2_kOhm: f32 = 18.0;
+const VBUS_R1_kOhm: f32 = 169.0;
+const R_NTC_25C_kOhm: f32 = 10.0;
+const R_DIV_kOhm: f32 = 4.7;
+const T_NTC_NORMAL_C: f32 = 25.0;
+const NTC_BETA_K: f32 = 3950.0; // Assumed; replace with the thermistor's datasheet value.
+const R_SHUNT_mOhm: f32 = 3.0;
 
 #[embassy_executor::task]
 pub async fn adc_task(
@@ -38,22 +63,59 @@ pub async fn adc_task(
     mut pin_poti: Peri<'static, PB12>,
     mut pin_ntc: Peri<'static, PB14>,
 ) {
-    let mut temperature = adc1.enable_temperature();
-
     loop {
-        let vbus_adc = adc1.blocking_read(&mut pin_vbus, SampleTime::CYCLES24_5);
-        let bemf1_adc = adc2.blocking_read(&mut pin_bemf1, SampleTime::CYCLES24_5);
-        let bemf2_adc = adc2.blocking_read(&mut pin_bemf2, SampleTime::CYCLES24_5);
-        let bemf3_adc = adc2.blocking_read(&mut pin_bemf3, SampleTime::CYCLES24_5);
-        let poti_adc = adc1.blocking_read(&mut pin_poti, SampleTime::CYCLES24_5);
-        let ntc_adc = adc1.blocking_read(&mut pin_ntc, SampleTime::CYCLES24_5);
-        let temp_raw = adc1.blocking_read(&mut temperature, SampleTime::CYCLES24_5);
+        let vbus_adc = adc1.blocking_read(&mut pin_vbus, SampleTime::CYCLES24_5) as f32;
+        let bemf1_adc = adc2.blocking_read(&mut pin_bemf1, SampleTime::CYCLES24_5) as f32;
+        let bemf2_adc = adc2.blocking_read(&mut pin_bemf2, SampleTime::CYCLES24_5) as f32;
+        let bemf3_adc = adc2.blocking_read(&mut pin_bemf3, SampleTime::CYCLES24_5) as f32;
+        let poti_adc = adc1.blocking_read(&mut pin_poti, SampleTime::CYCLES24_5) as f32;
+        let ntc_adc = adc1.blocking_read(&mut pin_ntc, SampleTime::CYCLES24_5) as f32;
+
+        let vref = ElectricPotential::new::<volt>(VREF_volt);
+        let bemf_r1 = ElectricalResistance::new::<kiloohm>(BEMF_R1_kOhm);
+        let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_kOhm);
+        let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_kOhm);
+        let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_kOhm);
+
+        let vbus = vbus_adc * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
+        let bemf1 = bemf1_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        let bemf2 = bemf2_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        let bemf3 = bemf3_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        let poti = poti_adc * vref / ADC_MAX;
+        let ntc = temperature_from_adc(ntc_adc, &vref);
 
         info!(
-            "vbus: {}, bemf1: {}, bemf2: {}, bemf3: {}, poti: {}, ntc: {}, temperature raw: {}",
-            vbus_adc, bemf1_adc, bemf2_adc, bemf3_adc, poti_adc, ntc_adc, temp_raw
+            "vbus: {} V, bemf1: {} V, bemf2: {} V, bemf3: {} V, poti: {} V, ntc: {} °C",
+            vbus.get::<volt>(),
+            bemf1.get::<volt>(),
+            bemf2.get::<volt>(),
+            bemf3.get::<volt>(),
+            poti.get::<volt>(),
+            ntc.get::<degree_celsius>()
         );
 
         Timer::after_millis(1000).await;
     }
+}
+
+/// calculate the temperature from the ADC reading of the NTC thermistor
+///
+/// # Arguments
+/// * `temp_raw` - The raw ADC value from the NTC thermistor
+/// * `vref` - The reference voltage used for the ADC
+///
+/// # Returns
+/// The calculated temperature as a `ThermodynamicTemperature`
+fn temperature_from_adc(temp_raw: f32, vref: &ElectricPotential) -> ThermodynamicTemperature {
+    let r_div = ElectricalResistance::new::<kiloohm>(R_DIV_kOhm);
+    let r_ntc_25c = ElectricalResistance::new::<kiloohm>(R_NTC_25C_kOhm);
+    let t_ntc_normal = ThermodynamicTemperature::new::<degree_celsius>(T_NTC_NORMAL_C);
+
+    let v_ntc = temp_raw * *vref / ADC_MAX;
+
+    let r_ntc = *vref * (r_div / v_ntc - r_div / *vref);
+
+    let inverse_t =
+        1.0 / t_ntc_normal.get::<kelvin>() + (r_ntc / r_ntc_25c).get::<ratio>().ln() / NTC_BETA_K;
+    ThermodynamicTemperature::new::<kelvin>(1.0 / inverse_t)
 }

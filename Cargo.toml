@@ -22,6 +22,14 @@ panic-probe = { version = "1.0.0", features = ["print-defmt"] }
 # static_cell = "2.1.1"
 critical-section = "1.2"
 
+uom = { version = "0.38", default-features = false, features = [
+    "f32",
+    "si",
+    "serde",
+] }
+
+micromath = "2.2"
+
 [profile.release]
 lto = true
 opt-level = "s"
