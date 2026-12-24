@@ -41,7 +41,7 @@ use panic_probe as _;
 use uom::si::{
     electric_current::ampere,
     electric_potential::volt,
-    electrical_resistance::{kiloohm, ohm},
+    electrical_resistance::{kiloohm, milliohm, ohm},
     f32::{ElectricPotential, ElectricalResistance, ThermodynamicTemperature},
     ratio::ratio,
     thermodynamic_temperature::{degree_celsius, kelvin},
@@ -58,6 +58,9 @@ const R_DIV_KOHM: f32 = 4.7;
 const T_NTC_NORMAL_C: f32 = 25.0;
 const NTC_BETA_K: f32 = 3950.0; // Assumed; replace with the thermistor's datasheet value.
 const R_SHUNT_OHM: f32 = 0.003;
+// input ofset and x16 Opamp gain assumed for 0A current sensing
+const V_AMP_0A: f32 = 2.05;
+const R_EQUIVALENT_MILLIOHM: f32 = 18.728;
 
 #[embassy_executor::task]
 pub async fn adc_task(
@@ -94,6 +97,8 @@ pub async fn adc_task(
     let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_KOHM);
     let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
     let r_shunt = ElectricalResistance::new::<ohm>(R_SHUNT_OHM);
+    let v_amp_0a = ElectricPotential::new::<volt>(V_AMP_0A);
+    let r_equivalent = ElectricalResistance::new::<milliohm>(R_EQUIVALENT_MILLIOHM);
 
     let adc1 = Adc::new(adc1_peri, Default::default());
     let adc2 = Adc::new(adc2_peri, Default::default());
@@ -104,9 +109,9 @@ pub async fn adc_task(
 
     let (opamp1p, opamp1m, opamp2p, opamp2m, opamp3p, opamp3m) = opamp_pins;
 
-    let opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul2);
-    let opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul2);
-    let opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul2);
+    let opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul16);
+    let opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul16);
+    let opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul16);
 
     // configure a sequence of adc conversions using ADC1 and DMA1CH1 and ADC2 with DMA1CH2
     let (pin_vbus, pin_bemf1, pin_bemf2, pin_bemf3, pin_poti, pin_ntc) = signal_pins;
@@ -171,11 +176,16 @@ pub async fn adc_task(
             let bemf1 = adc2_samples[0] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
             let bemf2 = adc2_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
             let bemf3 = adc2_samples[2] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let i1 = adc1_samples[3] as f32 * vref / ADC_MAX / r_shunt; // todo, wrong resistance
-            let i2 = adc2_samples[3] as f32 * vref / ADC_MAX / r_shunt;
-            let i3 = adc2_samples[4] as f32 * vref / ADC_MAX / r_shunt;
             let poti = adc1_samples[1] as f32 * 100.0 / ADC_MAX;
             let ntc = temperature_from_adc(adc1_samples[2] as f32, &vref);
+
+            let v_i1 = adc1_samples[3] as f32 * vref / ADC_MAX - v_amp_0a;
+            let v_i2 = adc2_samples[3] as f32 * vref / ADC_MAX - v_amp_0a;
+            let v_i3 = adc2_samples[4] as f32 * vref / ADC_MAX - v_amp_0a;
+
+            let i1 = v_i1 / r_equivalent;
+            let i2 = v_i2 / r_equivalent;
+            let i3 = v_i3 / r_equivalent;
 
             defmt::info!(
                 "VBUS: {}V,\tBEMF1: {}V,\tBEMF2: {}V,\tBEMF3: {}V,\tI1: {}A,\tI2: {}A,\tI3: {}A,\tPOTI: {}%,\tNTC: {}°C",
