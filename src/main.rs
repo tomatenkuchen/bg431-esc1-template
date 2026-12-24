@@ -33,18 +33,11 @@ use embassy_stm32::{
     Peri, bind_interrupts,
     dma::{self},
     exti::{self, ExtiInput},
-    gpio::{OutputType, Pull},
+    gpio::Pull,
     peripherals::{
-        ADC1, ADC2, DMA1, DMA1_CH1, DMA1_CH2, EXTI6, EXTI7, EXTI8, OPAMP1, OPAMP2, OPAMP3, PA0,
-        PA1, PA3, PA4, PA5, PA7, PA8, PA9, PA10, PA12, PB0, PB2, PB6, PB7, PB8, PB11, PB12, PB14,
-        PB15, PC4, PC13, TIM1,
-    },
-    time::khz,
-    timer::{
-        Channel,
-        complementary_pwm::{ComplementaryPwm, ComplementaryPwmPin},
-        low_level::CountingMode,
-        simple_pwm::PwmPin,
+        ADC1, ADC2, DMA1_CH1, DMA1_CH2, EXTI6, EXTI7, EXTI8, OPAMP1, OPAMP2, OPAMP3, PA0, PA1, PA3,
+        PA4, PA5, PA7, PA8, PA9, PA10, PA12, PB0, PB2, PB6, PB7, PB8, PB11, PB12, PB14, PB15, PC4,
+        PC13, TIM1,
     },
 };
 use panic_probe as _;
@@ -67,11 +60,13 @@ async fn main(spawner: Spawner) {
 
     info!("Hello World!");
 
-    // start_hall(p.PB6, p.PB7, p.PB8, p.EXTI6, p.EXTI7, p.EXTI8, &spawner);
+    start_hall(p.PB6, p.PB7, p.PB8, p.EXTI6, p.EXTI7, p.EXTI8, &spawner);
+
     start_adc(
         p.ADC1, p.ADC2, p.PA0, p.PA4, p.PC4, p.PB11, p.PB12, p.PB14, p.PA1, p.PA3, p.PA7, p.PA5,
-        p.PB0, p.PB2, p.OPAMP1, p.OPAMP2, p.OPAMP3, p.DMA1, p.DMA1_CH1, p.DMA1_CH2, &spawner,
+        p.PB0, p.PB2, p.OPAMP1, p.OPAMP2, p.OPAMP3, p.DMA1_CH1, p.DMA1_CH2, &spawner,
     );
+
     start_pwm(
         p.TIM1, p.PA8, p.PA9, p.PA10, p.PC13, p.PA12, p.PB15, &spawner,
     );
@@ -103,50 +98,7 @@ fn start_pwm(
     pb15: Peri<'static, PB15>,
     s: &Spawner,
 ) {
-    // Initialize and spawn the PWM task here, similar to how it's done in main
-    let pwmpin1 = PwmPin::new(pa8, OutputType::PushPull);
-    let pwmpin2 = PwmPin::new(pa9, OutputType::PushPull);
-    let pwmpin3 = PwmPin::new(pa10, OutputType::PushPull);
-    let pwmpin1n = ComplementaryPwmPin::new(pc13, OutputType::PushPull);
-    let pwmpin2n = ComplementaryPwmPin::new(pa12, OutputType::PushPull);
-    let pwmpin3n = ComplementaryPwmPin::new(pb15, OutputType::PushPull);
-
-    let mut inverter = ComplementaryPwm::new(
-        tim1,
-        Some(pwmpin1),
-        Some(pwmpin1n),
-        Some(pwmpin2),
-        Some(pwmpin2n),
-        Some(pwmpin3),
-        Some(pwmpin3n),
-        None,
-        None,
-        khz(50),
-        CountingMode::EdgeAlignedUp,
-    );
-
-    inverter.set_dead_time(50);
-    // Retrieve max duty cycle and set initial 50% duty across all three phases
-    let max_duty = inverter.get_max_duty();
-    let initial_duty = max_duty / 2;
-
-    info!("Max duty cycle: {}", max_duty);
-
-    inverter.set_duty(Channel::Ch1, initial_duty);
-    inverter.set_duty(Channel::Ch2, initial_duty);
-    inverter.set_duty(Channel::Ch3, initial_duty);
-
-    // Enable the channels
-    inverter.enable(Channel::Ch1);
-    inverter.enable(Channel::Ch2);
-    inverter.enable(Channel::Ch3);
-
-    // Route each TIM1 update event to TRGO.
-    embassy_stm32::pac::TIM1.cr2().modify(|w| {
-        w.set_mms(embassy_stm32::pac::timer::vals::Mms::UPDATE);
-    });
-
-    s.spawn(pwm::pwm_task(inverter).unwrap());
+    s.spawn(pwm::pwm_task(tim1, pa8, pa9, pa10, pc13, pa12, pb15).unwrap());
 }
 
 fn start_adc(
@@ -167,7 +119,7 @@ fn start_adc(
     opamp1_peri: Peri<'static, OPAMP1>,
     opamp2_peri: Peri<'static, OPAMP2>,
     opamp3_peri: Peri<'static, OPAMP3>,
-    dma1: Peri<'static, DMA1>,
+    // dma1: Peri<'static, DMA1>,
     dma1_ch1: Peri<'static, DMA1_CH1>,
     dma1_ch2: Peri<'static, DMA1_CH2>,
     s: &Spawner,

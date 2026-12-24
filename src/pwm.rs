@@ -18,8 +18,17 @@ extern crate uom;
 
 use defmt_rtt as _;
 use embassy_stm32::{
+    Peri,
+    gpio::OutputType,
     peripherals,
-    timer::{Channel, complementary_pwm::ComplementaryPwm},
+    peripherals::{PA8, PA9, PA10, PA12, PB15, PC13, TIM1},
+    time::khz,
+    timer::{
+        Channel,
+        complementary_pwm::{ComplementaryPwm, ComplementaryPwmPin},
+        low_level::CountingMode,
+        simple_pwm::PwmPin,
+    },
 };
 use embassy_time::Timer;
 use micromath::F32Ext;
@@ -121,7 +130,58 @@ fn set_voltage(
 }
 
 #[embassy_executor::task]
-pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
+pub async fn pwm_task(
+    tim1: Peri<'static, TIM1>,
+    pa8: Peri<'static, PA8>,
+    pa9: Peri<'static, PA9>,
+    pa10: Peri<'static, PA10>,
+    pc13: Peri<'static, PC13>,
+    pa12: Peri<'static, PA12>,
+    pb15: Peri<'static, PB15>,
+) {
+    // Initialize and spawn the PWM task here, similar to how it's done in main
+    let pwmpin1 = PwmPin::new(pa8, OutputType::PushPull);
+    let pwmpin2 = PwmPin::new(pa9, OutputType::PushPull);
+    let pwmpin3 = PwmPin::new(pa10, OutputType::PushPull);
+    let pwmpin1n = ComplementaryPwmPin::new(pc13, OutputType::PushPull);
+    let pwmpin2n = ComplementaryPwmPin::new(pa12, OutputType::PushPull);
+    let pwmpin3n = ComplementaryPwmPin::new(pb15, OutputType::PushPull);
+
+    let mut inverter = ComplementaryPwm::new(
+        tim1,
+        Some(pwmpin1),
+        Some(pwmpin1n),
+        Some(pwmpin2),
+        Some(pwmpin2n),
+        Some(pwmpin3),
+        Some(pwmpin3n),
+        None,
+        None,
+        khz(50),
+        CountingMode::EdgeAlignedUp,
+    );
+
+    inverter.set_dead_time(50);
+    // Retrieve max duty cycle and set initial 50% duty across all three phases
+    let max_duty = inverter.get_max_duty();
+    let initial_duty = max_duty / 2;
+
+    defmt::info!("Max duty cycle: {}", max_duty);
+
+    inverter.set_duty(Channel::Ch1, initial_duty);
+    inverter.set_duty(Channel::Ch2, initial_duty);
+    inverter.set_duty(Channel::Ch3, initial_duty);
+
+    // Enable the channels
+    inverter.enable(Channel::Ch1);
+    inverter.enable(Channel::Ch2);
+    inverter.enable(Channel::Ch3);
+
+    // Route each TIM1 update event to TRGO.
+    embassy_stm32::pac::TIM1.cr2().modify(|w| {
+        w.set_mms(embassy_stm32::pac::timer::vals::Mms::UPDATE);
+    });
+
     let vbus = ElectricPotential::new::<volt>(21.);
 
     let v_d = ElectricPotential::new::<volt>(2.);
@@ -141,7 +201,7 @@ pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
         ];
         let v_modulated = flat120(abc_v);
 
-        set_voltage(&mut pwm, v_modulated, vbus);
+        set_voltage(&mut inverter, v_modulated, vbus);
 
         // info!("angle: {}", angle.get::<uom::si::angle::radian>());
         angle += Angle::new::<uom::si::angle::radian>(0.2);

@@ -28,8 +28,8 @@ use embassy_futures::join::join;
 use embassy_stm32::{
     Peri,
     adc::{Adc, AdcChannel, Exten, SampleTime},
-    i2c,
     opamp::{OpAmp, OpAmpGain, OpAmpSpeed},
+    pac,
     peripherals::{
         ADC1, ADC2, DMA1_CH1, DMA1_CH2, OPAMP1, OPAMP2, OPAMP3, PA0, PA1, PA3, PA4, PA5, PA7, PB0,
         PB2, PB11, PB12, PB14, PC4,
@@ -104,9 +104,9 @@ pub async fn adc_task(
 
     let (opamp1p, opamp1m, opamp2p, opamp2m, opamp3p, opamp3m) = opamp_pins;
 
-    let opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul64);
-    let opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul64);
-    let opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul64);
+    let opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul2);
+    let opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul2);
+    let opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul2);
 
     // configure a sequence of adc conversions using ADC1 and DMA1CH1 and ADC2 with DMA1CH2
     let (pin_vbus, pin_bemf1, pin_bemf2, pin_bemf3, pin_poti, pin_ntc) = signal_pins;
@@ -126,6 +126,11 @@ pub async fn adc_task(
         (opamp2out.degrade_adc(), SampleTime::CYCLES24_5),
         (opamp3out.degrade_adc(), SampleTime::CYCLES24_5),
     ];
+
+    // degrade_adc() dropped the opamp output handles, which cleared OPAMPEN. here we re-enable them
+    for opamp in [pac::OPAMP1, pac::OPAMP2, pac::OPAMP3] {
+        opamp.csr().modify(|w| w.set_opampen(true));
+    }
 
     let mut adc1seq = adc1.into_ring_buffered(
         dma1_ch1,
@@ -153,14 +158,15 @@ pub async fn adc_task(
     loop {
         let mut adc1_samples = [0u16; 4]; // Adjust the size based on the number of ADC channels in the sequence
         let mut adc2_samples = [0u16; 5]; // Adjust the size based on the number of ADC channels in the sequence
-        let resses = join(
+        let _resses = join(
             adc1seq.read(&mut adc1_samples),
             adc2seq.read(&mut adc2_samples),
         )
         .await;
 
         cnt += 1;
-        if cnt % 10000 == 0 {
+        if cnt % 50000 == 0 {
+            // avoid printing it all. it overstuffs logging
             let vbus = adc1_samples[0] as f32 * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
             let bemf1 = adc2_samples[0] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
             let bemf2 = adc2_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;

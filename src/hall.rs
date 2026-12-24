@@ -8,7 +8,6 @@
 //! - [ ] detect and react to error states
 //!
 
-use defmt::*;
 use defmt_rtt as _;
 use embassy_futures::select::select3;
 use embassy_stm32::exti::ExtiInput;
@@ -29,7 +28,7 @@ pub async fn hall_task(
         )
         .await;
 
-        // info!(
+        // defmt::info!(
         //     "hall sensors: {}, {}, {}",
         //     hall1.is_high(),
         //     hall2.is_high(),
