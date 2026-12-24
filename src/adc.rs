@@ -82,7 +82,7 @@ pub async fn adc_task(
     let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
 
     // configure a sequence of adc conversions using ADC1 and DMA1CH1 and ADC2 with DMA1CH2
-    let mut dma1buf: [u16; 8] = [0u16; 8]; // Example buffer size, adjust as needed
+    let mut dma1buf: [u16; 40] = [0u16; 40]; // Example buffer size, adjust as needed
     let mut sequence = [
         (pin_vbus.degrade_adc(), SampleTime::CYCLES24_5),
         (pin_poti.degrade_adc(), SampleTime::CYCLES24_5),
@@ -102,7 +102,15 @@ pub async fn adc_task(
     adc1seq.start();
 
     loop {
-        adc1seq.await;
+        let mut samples = [0u16; 4]; // Adjust the size based on the number of ADC channels in the sequence
+        match adc1seq.read(&mut samples).await {
+            Ok(_) => {
+                defmt::info!("ADC samples: {:?}", samples);
+            }
+            Err(e) => {
+                defmt::error!("ADC read error: {:?}", e);
+            }
+        }
 
         // let vbus = vbus_adc * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
         // let bemf1 = bemf1_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
@@ -110,16 +118,6 @@ pub async fn adc_task(
         // let bemf3 = bemf3_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
         // let poti = poti_adc * vref / ADC_MAX;
         // let ntc = temperature_from_adc(ntc_adc, &vref);
-
-        info!(
-            "vbus: {} V, bemf1: {} V, bemf2: {} V, bemf3: {} V, poti: {} V, ntc: {} °C",
-            vbus.get::<volt>(),
-            bemf1.get::<volt>(),
-            bemf2.get::<volt>(),
-            bemf3.get::<volt>(),
-            poti.get::<volt>(),
-            ntc.get::<degree_celsius>()
-        );
     }
 }
 

@@ -49,6 +49,7 @@ use embassy_stm32::{
         low_level::CountingMode,
         simple_pwm::PwmPin,
     },
+    triggers,
 };
 use panic_probe as _;
 
@@ -148,7 +149,7 @@ fn start_pwm(
     );
 
     inverter.set_dead_time(50);
-    // 4. Retrieve max duty cycle and set initial 50% duty across all three phases
+    // Retrieve max duty cycle and set initial 50% duty across all three phases
     let max_duty = inverter.get_max_duty();
     let initial_duty = max_duty / 2;
 
@@ -158,10 +159,15 @@ fn start_pwm(
     inverter.set_duty(Channel::Ch2, initial_duty);
     inverter.set_duty(Channel::Ch3, initial_duty);
 
-    // 5. Enable the channels
+    // Enable the channels
     inverter.enable(Channel::Ch1);
     inverter.enable(Channel::Ch2);
     inverter.enable(Channel::Ch3);
+
+    // Route each TIM1 update event to TRGO.
+    embassy_stm32::pac::TIM1.cr2().modify(|w| {
+        w.set_mms(embassy_stm32::pac::timer::vals::Mms::UPDATE);
+    });
 
     s.spawn(pwm::pwm_task(inverter).unwrap());
 }
