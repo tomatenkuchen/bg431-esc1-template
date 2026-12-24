@@ -157,7 +157,7 @@ pub async fn pwm_task(
         Some(pwmpin3n),
         None,
         None,
-        khz(50),
+        khz(16),
         CountingMode::EdgeAlignedUp,
     );
 

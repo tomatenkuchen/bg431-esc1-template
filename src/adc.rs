@@ -165,7 +165,7 @@ pub async fn adc_task(
         .await;
 
         cnt += 1;
-        if cnt % 50000 == 0 {
+        if cnt % 16000 == 0 {
             // avoid printing it all. it overstuffs logging
             let vbus = adc1_samples[0] as f32 * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
             let bemf1 = adc2_samples[0] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
