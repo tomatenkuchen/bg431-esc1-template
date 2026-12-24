@@ -125,13 +125,13 @@ fn set_voltage(
 pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
     let vbus = ElectricPotential::new::<volt>(21.);
 
-    let v_d = ElectricPotential::new::<volt>(1.);
+    let v_d = ElectricPotential::new::<volt>(2.);
 
     let mut angle = Angle::new::<uom::si::angle::radian>(0.);
 
     loop {
         // pwm
-        Timer::after_millis(10).await;
+        Timer::after_millis(5).await;
 
         let ab = dq2ab(v_d.get::<volt>(), 0., angle);
         let abc = ab2abc(ab.0, ab.1);
@@ -145,6 +145,10 @@ pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
         set_voltage(&mut pwm, v_modulated, vbus);
 
         // info!("angle: {}", angle.get::<uom::si::angle::radian>());
+<<<<<<< HEAD
         angle += Angle::new::<uom::si::angle::radian>(0.1);
+=======
+        angle += Angle::new::<uom::si::angle::radian>(0.2);
+>>>>>>> 3337e51b6d6d7fb3d834f585e6bcf1f849f1c0e9
     }
 }

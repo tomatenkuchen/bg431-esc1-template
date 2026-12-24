@@ -67,7 +67,7 @@ async fn main(spawner: Spawner) {
 
     info!("Hello World!");
 
-    start_hall(p.PB6, p.PB7, p.PB8, p.EXTI6, p.EXTI7, p.EXTI8, &spawner);
+    // start_hall(p.PB6, p.PB7, p.PB8, p.EXTI6, p.EXTI7, p.EXTI8, &spawner);
     start_adc(
         p.ADC1, p.ADC2, p.PA0, p.PA4, p.PC4, p.PB11, p.PB12, p.PB14, p.PA1, p.PA3, p.PA7, p.PA5,
         p.PB0, p.PB2, p.OPAMP1, p.OPAMP2, p.OPAMP3, p.DMA1, p.DMA1_CH1, p.DMA1_CH2, &spawner,
