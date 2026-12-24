@@ -23,22 +23,23 @@
 
 extern crate uom;
 
-use defmt::*;
 use defmt_rtt as _;
+use embassy_futures::join::join;
 use embassy_stm32::{
     Peri,
     adc::{Adc, AdcChannel, Exten, SampleTime},
-    opamp::OpAmpInternalOutput,
-    timer::peripherals::{
-        ADC1, ADC2, DMA1, DMA1_CH1, DMA1_CH2, OPAMP1, OPAMP2, OPAMP3, PA0, PA4, PB11, PB12, PB14,
-        PC4,
+    i2c,
+    opamp::{OpAmp, OpAmpGain, OpAmpSpeed},
+    peripherals::{
+        ADC1, ADC2, DMA1_CH1, DMA1_CH2, OPAMP1, OPAMP2, OPAMP3, PA0, PA1, PA3, PA4, PA5, PA7, PB0,
+        PB2, PB11, PB12, PB14, PC4,
     },
     triggers,
 };
-use embassy_time::Timer;
 use micromath::F32Ext;
 use panic_probe as _;
 use uom::si::{
+    electric_current::ampere,
     electric_potential::volt,
     electrical_resistance::kiloohm,
     f32::{ElectricPotential, ElectricalResistance, ThermodynamicTemperature},
@@ -56,41 +57,77 @@ const R_NTC_25C_KOHM: f32 = 10.0;
 const R_DIV_KOHM: f32 = 4.7;
 const T_NTC_NORMAL_C: f32 = 25.0;
 const NTC_BETA_K: f32 = 3950.0; // Assumed; replace with the thermistor's datasheet value.
-// const R_SHUNT_OHM: f32 = 0.003;
+const R_SHUNT_OHM: f32 = 0.003;
 
 #[embassy_executor::task]
 pub async fn adc_task(
-    mut adc1: Adc<'static, ADC1>,
-    mut adc2: Adc<'static, ADC2>,
-    mut pin_vbus: Peri<'static, PA0>,
-    mut pin_bemf1: Peri<'static, PA4>,
-    mut pin_bemf2: Peri<'static, PC4>,
-    mut pin_bemf3: Peri<'static, PB11>,
-    mut pin_poti: Peri<'static, PB12>,
-    mut pin_ntc: Peri<'static, PB14>,
-    mut opamp1out: OpAmpInternalOutput<'static, OPAMP1>,
-    mut opamp2out: OpAmpInternalOutput<'static, OPAMP2>,
-    mut opamp3out: OpAmpInternalOutput<'static, OPAMP3>,
-    mut dma1: Peri<'static, DMA1>,
-    mut dma1_ch1: Peri<'static, DMA1_CH1>,
-    mut dma1_ch2: Peri<'static, DMA1_CH2>,
+    adc1_peri: Peri<'static, ADC1>,
+    adc2_peri: Peri<'static, ADC2>,
+
+    signal_pins: (
+        Peri<'static, PA0>,
+        Peri<'static, PA4>,
+        Peri<'static, PC4>,
+        Peri<'static, PB11>,
+        Peri<'static, PB12>,
+        Peri<'static, PB14>,
+    ),
+    opamp_pins: (
+        Peri<'static, PA1>,
+        Peri<'static, PA3>,
+        Peri<'static, PA7>,
+        Peri<'static, PA5>,
+        Peri<'static, PB0>,
+        Peri<'static, PB2>,
+    ),
+
+    opamp1_peri: Peri<'static, OPAMP1>,
+    opamp2_peri: Peri<'static, OPAMP2>,
+    opamp3_peri: Peri<'static, OPAMP3>,
+    // dma1: Peri<'static, DMA1>,
+    dma1_ch1: Peri<'static, DMA1_CH1>,
+    dma1_ch2: Peri<'static, DMA1_CH2>,
 ) {
     let vref = ElectricPotential::new::<volt>(VREF_VOLT);
     let bemf_r1 = ElectricalResistance::new::<kiloohm>(BEMF_R1_KOHM);
     let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_KOHM);
     let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_KOHM);
     let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
+    let r_shunt = ElectricalResistance::new::<ohm>(R_SHUNT_OHM);
+
+    let adc1 = Adc::new(adc1_peri, Default::default());
+    let adc2 = Adc::new(adc2_peri, Default::default());
+
+    let mut opamp1 = OpAmp::new(opamp1_peri, OpAmpSpeed::HighSpeed);
+    let mut opamp2 = OpAmp::new(opamp2_peri, OpAmpSpeed::HighSpeed);
+    let mut opamp3 = OpAmp::new(opamp3_peri, OpAmpSpeed::HighSpeed);
+
+    let (opamp1p, opamp1m, opamp2p, opamp2m, opamp3p, opamp3m) = opamp_pins;
+
+    let opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul64);
+    let opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul64);
+    let opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul64);
 
     // configure a sequence of adc conversions using ADC1 and DMA1CH1 and ADC2 with DMA1CH2
-    let mut dma1buf: [u16; 40] = [0u16; 40]; // Example buffer size, adjust as needed
-    let mut sequence = [
+    let (pin_vbus, pin_bemf1, pin_bemf2, pin_bemf3, pin_poti, pin_ntc) = signal_pins;
+    let mut dma1buf: [u16; 8] = [0u16; 8]; // Example buffer size, adjust as needed
+    let sequence = [
         (pin_vbus.degrade_adc(), SampleTime::CYCLES24_5),
         (pin_poti.degrade_adc(), SampleTime::CYCLES24_5),
         (pin_ntc.degrade_adc(), SampleTime::CYCLES24_5),
         (opamp1out.degrade_adc(), SampleTime::CYCLES24_5),
     ];
 
-    let adc1seq = adc1.into_ring_buffered(
+    let mut dma2buf: [u16; 10] = [0u16; 10]; // Example buffer size, adjust as needed
+    let sequence2 = [
+        (pin_bemf1.degrade_adc(), SampleTime::CYCLES24_5),
+        (pin_bemf2.degrade_adc(), SampleTime::CYCLES24_5),
+        (pin_bemf3.degrade_adc(), SampleTime::CYCLES24_5),
+        (opamp2out.degrade_adc(), SampleTime::CYCLES24_5),
+        (opamp3out.degrade_adc(), SampleTime::CYCLES24_5),
+    ];
+
+    let mut adc1seq = adc1.into_ring_buffered(
         dma1_ch1,
         &mut dma1buf,
         crate::Irqs,
@@ -99,25 +136,51 @@ pub async fn adc_task(
         Exten::RISING_EDGE,
     );
 
+    let mut adc2seq = adc2.into_ring_buffered(
+        dma1_ch2,
+        &mut dma2buf,
+        crate::Irqs,
+        sequence2.into_iter(),
+        triggers::TIM1_TRGO,
+        Exten::RISING_EDGE,
+    );
+
     adc1seq.start();
+    adc2seq.start();
+
+    let mut cnt = 0;
 
     loop {
-        let mut samples = [0u16; 4]; // Adjust the size based on the number of ADC channels in the sequence
-        match adc1seq.read(&mut samples).await {
-            Ok(_) => {
-                defmt::info!("ADC samples: {:?}", samples);
-            }
-            Err(e) => {
-                defmt::error!("ADC read error: {:?}", e);
-            }
-        }
+        let mut adc1_samples = [0u16; 4]; // Adjust the size based on the number of ADC channels in the sequence
+        let mut adc2_samples = [0u16; 5]; // Adjust the size based on the number of ADC channels in the sequence
+        let resses = join(
+            adc1seq.read(&mut adc1_samples),
+            adc2seq.read(&mut adc2_samples),
+        )
+        .await;
 
-        // let vbus = vbus_adc * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
-        // let bemf1 = bemf1_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-        // let bemf2 = bemf2_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-        // let bemf3 = bemf3_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-        // let poti = poti_adc * vref / ADC_MAX;
-        // let ntc = temperature_from_adc(ntc_adc, &vref);
+        cnt += 1;
+        if cnt % 100 == 0 {
+            let vbus = adc1_samples[0] as f32 * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
+            let bemf1 = adc1_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+            let bemf2 = adc1_samples[2] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+            let bemf3 = adc1_samples[3] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+            let i1 = adc2_samples[2] as f32 * vref / ADC_MAX / r_shunt; // todo, wrong resistance
+            let i2 = adc2_samples[3] as f32 * vref / ADC_MAX / r_shunt;
+            let i3 = adc2_samples[4] as f32 * vref / ADC_MAX / r_shunt;
+            let poti = adc2_samples[0] as u32 * 100 / ADC_MAX;
+            let ntc = temperature_from_adc(adc2_samples[1] as f32, &vref);
+
+            defmt::info!("VBUS: {}V", vbus.get::<volt>());
+            defmt::info!("BEMF1: {}V", bemf1.get::<volt>());
+            defmt::info!("BEMF2: {}V", bemf2.get::<volt>());
+            defmt::info!("BEMF3: {}V", bemf3.get::<volt>());
+            defmt::info!("I1: {}A", i1.get::<ampere>());
+            defmt::info!("I2: {}A", i2.get::<ampere>());
+            defmt::info!("I3: {}A", i3.get::<ampere>());
+            defmt::info!("POTI: {}%", poti);
+            defmt::info!("NTC: {}°C", ntc.get::<degree_celsius>());
+        }
     }
 }
 
