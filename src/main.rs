@@ -32,8 +32,7 @@ use embassy_executor::Spawner;
 use embassy_stm32::{
     Peri, bind_interrupts,
     dma::{self},
-    exti::{self, ExtiInput},
-    gpio::Pull,
+    exti,
     peripherals::{
         ADC1, ADC2, DMA1_CH1, DMA1_CH2, EXTI6, EXTI7, EXTI8, OPAMP1, OPAMP2, OPAMP3, PA0, PA1, PA3,
         PA4, PA5, PA7, PA8, PA9, PA10, PA12, PB0, PB2, PB6, PB7, PB8, PB11, PB12, PB14, PB15, PC4,
@@ -81,11 +80,7 @@ fn start_hall(
     exti8: Peri<'static, EXTI8>,
     s: &Spawner,
 ) {
-    let hall1 = ExtiInput::new(pb6, exti6, Pull::Down, Irqs);
-    let hall2 = ExtiInput::new(pb7, exti7, Pull::Down, Irqs);
-    let hall3 = ExtiInput::new(pb8, exti8, Pull::Down, Irqs);
-
-    s.spawn(hall::hall_task(hall1, hall2, hall3).unwrap());
+    s.spawn(hall::hall_task(pb6, pb7, pb8, exti6, exti7, exti8).unwrap());
 }
 
 fn start_pwm(

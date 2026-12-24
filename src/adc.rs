@@ -188,7 +188,7 @@ pub async fn adc_task(
             let i3 = v_i3 / r_equivalent;
 
             defmt::info!(
-                "VBUS: {}V,\tBEMF1: {}V,\tBEMF2: {}V,\tBEMF3: {}V,\tI1: {}A,\tI2: {}A,\tI3: {}A,\tPOTI: {}%,\tNTC: {}°C",
+                "VBUS: {}V,\tBEMF: {}V, {}V, {}V,\tI1: {}A, {}A, {}A,\tPOTI: {}%,\tNTC: {}°C",
                 vbus.get::<volt>(),
                 bemf1.get::<volt>(),
                 bemf2.get::<volt>(),
