@@ -184,7 +184,7 @@ pub async fn pwm_task(
 
     let vbus = ElectricPotential::new::<volt>(21.);
 
-    let v_d = ElectricPotential::new::<volt>(2.);
+    let v_d = ElectricPotential::new::<volt>(1.5);
 
     let mut angle = Angle::new::<uom::si::angle::radian>(0.);
 
