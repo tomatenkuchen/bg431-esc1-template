@@ -29,11 +29,11 @@ pub async fn hall_task(
         )
         .await;
 
-        info!(
-            "hall sensors: {}, {}, {}",
-            hall1.is_high(),
-            hall2.is_high(),
-            hall3.is_high()
-        );
+        // info!(
+        //     "hall sensors: {}, {}, {}",
+        //     hall1.is_high(),
+        //     hall2.is_high(),
+        //     hall3.is_high()
+        // );
     }
 }

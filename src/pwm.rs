@@ -144,7 +144,7 @@ pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
 
         set_voltage(&mut pwm, v_modulated, vbus);
 
-        info!("angle: {}", angle.get::<uom::si::angle::radian>());
+        // info!("angle: {}", angle.get::<uom::si::angle::radian>());
         angle += Angle::new::<uom::si::angle::radian>(0.1);
     }
 }

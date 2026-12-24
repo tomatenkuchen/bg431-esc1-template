@@ -41,7 +41,7 @@ use panic_probe as _;
 use uom::si::{
     electric_current::ampere,
     electric_potential::volt,
-    electrical_resistance::kiloohm,
+    electrical_resistance::{kiloohm, ohm},
     f32::{ElectricPotential, ElectricalResistance, ThermodynamicTemperature},
     ratio::ratio,
     thermodynamic_temperature::{degree_celsius, kelvin},
@@ -160,26 +160,29 @@ pub async fn adc_task(
         .await;
 
         cnt += 1;
-        if cnt % 100 == 0 {
+        if cnt % 10000 == 0 {
             let vbus = adc1_samples[0] as f32 * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
-            let bemf1 = adc1_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let bemf2 = adc1_samples[2] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let bemf3 = adc1_samples[3] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let i1 = adc2_samples[2] as f32 * vref / ADC_MAX / r_shunt; // todo, wrong resistance
+            let bemf1 = adc2_samples[0] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+            let bemf2 = adc2_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+            let bemf3 = adc2_samples[2] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+            let i1 = adc1_samples[3] as f32 * vref / ADC_MAX / r_shunt; // todo, wrong resistance
             let i2 = adc2_samples[3] as f32 * vref / ADC_MAX / r_shunt;
             let i3 = adc2_samples[4] as f32 * vref / ADC_MAX / r_shunt;
-            let poti = adc2_samples[0] as u32 * 100 / ADC_MAX;
-            let ntc = temperature_from_adc(adc2_samples[1] as f32, &vref);
+            let poti = adc1_samples[1] as f32 * 100.0 / ADC_MAX;
+            let ntc = temperature_from_adc(adc1_samples[2] as f32, &vref);
 
-            defmt::info!("VBUS: {}V", vbus.get::<volt>());
-            defmt::info!("BEMF1: {}V", bemf1.get::<volt>());
-            defmt::info!("BEMF2: {}V", bemf2.get::<volt>());
-            defmt::info!("BEMF3: {}V", bemf3.get::<volt>());
-            defmt::info!("I1: {}A", i1.get::<ampere>());
-            defmt::info!("I2: {}A", i2.get::<ampere>());
-            defmt::info!("I3: {}A", i3.get::<ampere>());
-            defmt::info!("POTI: {}%", poti);
-            defmt::info!("NTC: {}°C", ntc.get::<degree_celsius>());
+            defmt::info!(
+                "VBUS: {}V,\tBEMF1: {}V,\tBEMF2: {}V,\tBEMF3: {}V,\tI1: {}A,\tI2: {}A,\tI3: {}A,\tPOTI: {}%,\tNTC: {}°C",
+                vbus.get::<volt>(),
+                bemf1.get::<volt>(),
+                bemf2.get::<volt>(),
+                bemf3.get::<volt>(),
+                i1.get::<ampere>(),
+                i2.get::<ampere>(),
+                i3.get::<ampere>(),
+                poti,
+                ntc.get::<degree_celsius>()
+            );
         }
     }
 }
