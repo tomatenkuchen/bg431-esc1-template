@@ -16,7 +16,6 @@
 
 extern crate uom;
 
-use defmt::*;
 use defmt_rtt as _;
 use embassy_stm32::{
     peripherals,
@@ -145,10 +144,6 @@ pub async fn pwm_task(mut pwm: ComplementaryPwm<'static, peripherals::TIM1>) {
         set_voltage(&mut pwm, v_modulated, vbus);
 
         // info!("angle: {}", angle.get::<uom::si::angle::radian>());
-<<<<<<< HEAD
-        angle += Angle::new::<uom::si::angle::radian>(0.1);
-=======
         angle += Angle::new::<uom::si::angle::radian>(0.2);
->>>>>>> 3337e51b6d6d7fb3d834f585e6bcf1f849f1c0e9
     }
 }
