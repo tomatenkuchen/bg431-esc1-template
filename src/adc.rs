@@ -57,7 +57,7 @@ const R_NTC_25C_KOHM: f32 = 10.0;
 const R_DIV_KOHM: f32 = 4.7;
 const T_NTC_NORMAL_C: f32 = 25.0;
 const NTC_BETA_K: f32 = 3950.0; // Assumed; replace with the thermistor's datasheet value.
-const R_SHUNT_OHM: f32 = 0.003;
+// const R_SHUNT_OHM: f32 = 0.003;
 // input ofset and x16 Opamp gain assumed for 0A current sensing
 const V_AMP_0A: f32 = 2.05;
 const R_EQUIVALENT_MILLIOHM: f32 = 18.728;
@@ -96,7 +96,6 @@ pub async fn adc_task(
     let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_KOHM);
     let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_KOHM);
     let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
-    let r_shunt = ElectricalResistance::new::<ohm>(R_SHUNT_OHM);
     let v_amp_0a = ElectricPotential::new::<volt>(V_AMP_0A);
     let r_equivalent = ElectricalResistance::new::<milliohm>(R_EQUIVALENT_MILLIOHM);
 
