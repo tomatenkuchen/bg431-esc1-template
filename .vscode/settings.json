@@ -24,4 +24,5 @@
   "rust-analyzer.linkedProjects": [
     "${workspaceFolder}/Cargo.toml",
   ],
+  "cmake.sourceDirectory": "/home/tw/repos/timo/bg431-esc1-template/cubemx/bg431-esc1",
 }

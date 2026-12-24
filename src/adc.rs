@@ -27,8 +27,13 @@ use defmt::*;
 use defmt_rtt as _;
 use embassy_stm32::{
     Peri,
-    adc::{Adc, SampleTime},
-    peripherals::{ADC1, ADC2, PA0, PA4, PB11, PB12, PB14, PC4},
+    adc::{Adc, AdcChannel, Exten, SampleTime},
+    opamp::OpAmpInternalOutput,
+    timer::peripherals::{
+        ADC1, ADC2, DMA1, DMA1_CH1, DMA1_CH2, OPAMP1, OPAMP2, OPAMP3, PA0, PA4, PB11, PB12, PB14,
+        PC4,
+    },
+    triggers,
 };
 use embassy_time::Timer;
 use micromath::F32Ext;
@@ -63,27 +68,48 @@ pub async fn adc_task(
     mut pin_bemf3: Peri<'static, PB11>,
     mut pin_poti: Peri<'static, PB12>,
     mut pin_ntc: Peri<'static, PB14>,
+    mut opamp1out: OpAmpInternalOutput<'static, OPAMP1>,
+    mut opamp2out: OpAmpInternalOutput<'static, OPAMP2>,
+    mut opamp3out: OpAmpInternalOutput<'static, OPAMP3>,
+    mut dma1: Peri<'static, DMA1>,
+    mut dma1_ch1: Peri<'static, DMA1_CH1>,
+    mut dma1_ch2: Peri<'static, DMA1_CH2>,
 ) {
+    let vref = ElectricPotential::new::<volt>(VREF_VOLT);
+    let bemf_r1 = ElectricalResistance::new::<kiloohm>(BEMF_R1_KOHM);
+    let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_KOHM);
+    let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_KOHM);
+    let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
+
+    // configure a sequence of adc conversions using ADC1 and DMA1CH1 and ADC2 with DMA1CH2
+    let mut dma1buf: [u16; 8] = [0u16; 8]; // Example buffer size, adjust as needed
+    let mut sequence = [
+        (pin_vbus.degrade_adc(), SampleTime::CYCLES24_5),
+        (pin_poti.degrade_adc(), SampleTime::CYCLES24_5),
+        (pin_ntc.degrade_adc(), SampleTime::CYCLES24_5),
+        (opamp1out.degrade_adc(), SampleTime::CYCLES24_5),
+    ];
+
+    let adc1seq = adc1.into_ring_buffered(
+        dma1_ch1,
+        &mut dma1buf,
+        crate::Irqs,
+        sequence.into_iter(),
+        triggers::TIM1_TRGO,
+        Exten::RISING_EDGE,
+    );
+
+    adc1seq.start();
+
     loop {
-        let vbus_adc = adc1.blocking_read(&mut pin_vbus, SampleTime::CYCLES24_5) as f32;
-        let bemf1_adc = adc2.blocking_read(&mut pin_bemf1, SampleTime::CYCLES24_5) as f32;
-        let bemf2_adc = adc2.blocking_read(&mut pin_bemf2, SampleTime::CYCLES24_5) as f32;
-        let bemf3_adc = adc2.blocking_read(&mut pin_bemf3, SampleTime::CYCLES24_5) as f32;
-        let poti_adc = adc1.blocking_read(&mut pin_poti, SampleTime::CYCLES24_5) as f32;
-        let ntc_adc = adc1.blocking_read(&mut pin_ntc, SampleTime::CYCLES24_5) as f32;
+        adc1seq.await;
 
-        let vref = ElectricPotential::new::<volt>(VREF_VOLT);
-        let bemf_r1 = ElectricalResistance::new::<kiloohm>(BEMF_R1_KOHM);
-        let bemf_r2 = ElectricalResistance::new::<kiloohm>(BEMF_R2_KOHM);
-        let vbus_r1 = ElectricalResistance::new::<kiloohm>(VBUS_R1_KOHM);
-        let vbus_r2 = ElectricalResistance::new::<kiloohm>(VBUS_R2_KOHM);
-
-        let vbus = vbus_adc * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
-        let bemf1 = bemf1_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-        let bemf2 = bemf2_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-        let bemf3 = bemf3_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-        let poti = poti_adc * vref / ADC_MAX;
-        let ntc = temperature_from_adc(ntc_adc, &vref);
+        // let vbus = vbus_adc * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
+        // let bemf1 = bemf1_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        // let bemf2 = bemf2_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        // let bemf3 = bemf3_adc * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        // let poti = poti_adc * vref / ADC_MAX;
+        // let ntc = temperature_from_adc(ntc_adc, &vref);
 
         info!(
             "vbus: {} V, bemf1: {} V, bemf2: {} V, bemf3: {} V, poti: {} V, ntc: {} °C",
@@ -94,8 +120,6 @@ pub async fn adc_task(
             poti.get::<volt>(),
             ntc.get::<degree_celsius>()
         );
-
-        Timer::after_millis(1000).await;
     }
 }
 

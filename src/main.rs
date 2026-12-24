@@ -33,12 +33,14 @@ use embassy_stm32::{
     Peri,
     adc::Adc,
     bind_interrupts,
+    dma::{self},
     exti::{self, ExtiInput},
     gpio::{OutputType, Pull},
     opamp::{OpAmp, OpAmpGain, OpAmpSpeed},
     peripherals::{
-        ADC1, ADC2, EXTI6, EXTI7, EXTI8, OPAMP1, OPAMP2, OPAMP3, PA0, PA1, PA3, PA4, PA5, PA7,
-        PA8, PA9, PA10, PA12, PB0, PB2, PB6, PB7, PB8, PB11, PB12, PB14, PB15, PC4, PC13, TIM1,
+        ADC1, ADC2, DMA1, DMA1_CH1, DMA1_CH2, EXTI6, EXTI7, EXTI8, OPAMP1, OPAMP2, OPAMP3, PA0,
+        PA1, PA3, PA4, PA5, PA7, PA8, PA9, PA10, PA12, PB0, PB2, PB6, PB7, PB8, PB11, PB12, PB14,
+        PB15, PC4, PC13, TIM1,
     },
     time::khz,
     timer::{
@@ -58,6 +60,8 @@ mod pwm;
 bind_interrupts!(
     pub struct Irqs{
         EXTI9_5 => exti::InterruptHandler<embassy_stm32::interrupt::typelevel::EXTI9_5>;
+        DMA1_CHANNEL1 => dma::InterruptHandler<DMA1_CH1>;
+        DMA1_CHANNEL2 => dma::InterruptHandler<DMA1_CH2>;
 });
 
 #[embassy_executor::main]
@@ -71,7 +75,7 @@ async fn main(spawner: Spawner) {
         p.ADC1,
         p.ADC2,
         p.PA0,
-        p.PA4,
+        p.PA4.into(),
         p.PC4,
         p.PB11,
         p.PB12,
@@ -85,17 +89,13 @@ async fn main(spawner: Spawner) {
         p.OPAMP1,
         p.OPAMP2,
         p.OPAMP3,
+        p.DMA1,
+        p.DMA1_CH1,
+        p.DMA1_CH2,
         &spawner,
     );
     start_pwm(
-        p.TIM1,
-        p.PA8,
-        p.PA9,
-        p.PA10,
-        p.PC13,
-        p.PA12,
-        p.PB15,
-        &spawner,
+        p.TIM1, p.PA8, p.PA9, p.PA10, p.PC13, p.PA12, p.PB15, &spawner,
     );
 }
 
@@ -143,7 +143,7 @@ fn start_pwm(
         Some(pwmpin3n),
         None,
         None,
-        khz(100),
+        khz(50),
         CountingMode::EdgeAlignedUp,
     );
 
@@ -184,6 +184,9 @@ fn start_adc(
     opamp1_peri: Peri<'static, OPAMP1>,
     opamp2_peri: Peri<'static, OPAMP2>,
     opamp3_peri: Peri<'static, OPAMP3>,
+    dma1: Peri<'static, DMA1>,
+    dma1_ch1: Peri<'static, DMA1_CH1>,
+    dma1_ch2: Peri<'static, DMA1_CH2>,
     s: &Spawner,
 ) {
     let adc1 = Adc::new(adc1_peri, Default::default());
@@ -193,13 +196,14 @@ fn start_adc(
     let mut opamp2 = OpAmp::new(opamp2_peri, OpAmpSpeed::HighSpeed);
     let mut opamp3 = OpAmp::new(opamp3_peri, OpAmpSpeed::HighSpeed);
 
-    let _opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul64);
-    let _opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul64);
-    let _opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul64);
+    let opamp1out = opamp1.pga_biased_int(opamp1p, opamp1m, OpAmpGain::Mul64);
+    let opamp2out = opamp2.pga_biased_int(opamp2p, opamp2m, OpAmpGain::Mul64);
+    let opamp3out = opamp3.pga_biased_int(opamp3p, opamp3m, OpAmpGain::Mul64);
 
     s.spawn(
         adc::adc_task(
-            adc1, adc2, adc_vbus, adc_bemf1, adc_bemf2, adc_bemf3, adc_poti, adc_ntc,
+            adc1, adc2, adc_vbus, adc_bemf1, adc_bemf2, adc_bemf3, adc_poti, adc_ntc, opamp1out,
+            opamp2out, opamp3out, dma1, dma1_ch1, dma1_ch2,
         )
         .unwrap(),
     );

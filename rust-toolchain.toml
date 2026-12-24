@@ -1,5 +1,5 @@
 [toolchain]
 components = [ "rust-src", "rustfmt", "llvm-tools-preview", "rust-analyzer", "clippy"] 
 targets = [
-    "thumbv7em-none-eabi"
+    "thumbv7em-none-eabihf"
 ]
