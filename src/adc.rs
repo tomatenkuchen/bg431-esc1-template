@@ -17,9 +17,10 @@
 //! there ample room for amplification variance for stronger and weaker motor currents.
 //!
 //! todo:
-//! - [ ] connect adc input with opamp outputs
-//! - [ ] configure adc seqeuence for dma powered reading
-//! - [ ] trigger adc measurement with every PWM cycle
+//! - [x] connect adc input with opamp outputs
+//! - [x] configure adc seqeuence for dma powered reading
+//! - [x] trigger adc measurement with every PWM cycle
+//! - [ ] transfer current, temperature and voltage data back to pwm
 
 extern crate uom;
 
@@ -36,14 +37,18 @@ use embassy_stm32::{
     },
     triggers,
 };
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::signal::Signal;
 use micromath::F32Ext;
 use panic_probe as _;
 use uom::si::{
     electric_current::ampere,
     electric_potential::volt,
-    electrical_resistance::{kiloohm, milliohm, ohm},
-    f32::{ElectricPotential, ElectricalResistance, ThermodynamicTemperature},
-    ratio::ratio,
+    electrical_resistance::{kiloohm, milliohm},
+    f32::{
+        ElectricCurrent, ElectricPotential, ElectricalResistance, Ratio, ThermodynamicTemperature,
+    },
+    ratio::{percent, ratio},
     thermodynamic_temperature::{degree_celsius, kelvin},
 };
 
@@ -61,6 +66,17 @@ const NTC_BETA_K: f32 = 3950.0; // Assumed; replace with the thermistor's datash
 // input ofset and x16 Opamp gain assumed for 0A current sensing
 const V_AMP_0A: f32 = 2.05;
 const R_EQUIVALENT_MILLIOHM: f32 = 18.728;
+
+#[derive(Clone, Copy)]
+pub struct AdcSample {
+    pub vbus: ElectricPotential,
+    pub bemf: [ElectricPotential; 3],
+    pub i_phase: [ElectricCurrent; 3],
+    pub poti: Ratio,
+    pub ntc: ThermodynamicTemperature,
+}
+
+pub static ADC_SAMPLE: Signal<CriticalSectionRawMutex, AdcSample> = Signal::new();
 
 #[embassy_executor::task]
 pub async fn adc_task(
@@ -168,23 +184,32 @@ pub async fn adc_task(
         )
         .await;
 
+        let vbus = adc1_samples[0] as f32 * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
+        let bemf1 = adc2_samples[0] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        let bemf2 = adc2_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        let bemf3 = adc2_samples[2] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
+        let poti = Ratio::new::<ratio>(adc1_samples[1] as f32 / ADC_MAX);
+        let ntc = temperature_from_adc(adc1_samples[2] as f32, &vref);
+
+        let v_i1 = adc1_samples[3] as f32 * vref / ADC_MAX - v_amp_0a;
+        let v_i2 = adc2_samples[3] as f32 * vref / ADC_MAX - v_amp_0a;
+        let v_i3 = adc2_samples[4] as f32 * vref / ADC_MAX - v_amp_0a;
+
+        let i1 = v_i1 / r_equivalent;
+        let i2 = v_i2 / r_equivalent;
+        let i3 = v_i3 / r_equivalent;
+
+        ADC_SAMPLE.signal(AdcSample {
+            vbus,
+            bemf: [bemf1, bemf2, bemf3],
+            i_phase: [i1, i2, i3],
+            poti,
+            ntc,
+        });
+
         cnt += 1;
         if cnt % 16000 == 0 {
             // avoid printing it all. it overstuffs logging
-            let vbus = adc1_samples[0] as f32 * vref / ADC_MAX * (vbus_r1 + vbus_r2) / vbus_r2;
-            let bemf1 = adc2_samples[0] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let bemf2 = adc2_samples[1] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let bemf3 = adc2_samples[2] as f32 * vref / ADC_MAX * (bemf_r1 + bemf_r2) / bemf_r2;
-            let poti = adc1_samples[1] as f32 * 100.0 / ADC_MAX;
-            let ntc = temperature_from_adc(adc1_samples[2] as f32, &vref);
-
-            let v_i1 = adc1_samples[3] as f32 * vref / ADC_MAX - v_amp_0a;
-            let v_i2 = adc2_samples[3] as f32 * vref / ADC_MAX - v_amp_0a;
-            let v_i3 = adc2_samples[4] as f32 * vref / ADC_MAX - v_amp_0a;
-
-            let i1 = v_i1 / r_equivalent;
-            let i2 = v_i2 / r_equivalent;
-            let i3 = v_i3 / r_equivalent;
 
             defmt::info!(
                 "VBUS: {}V,\tBEMF: {}V, {}V, {}V,\tI1: {}A, {}A, {}A,\tPOTI: {}%,\tNTC: {}°C",
@@ -195,7 +220,7 @@ pub async fn adc_task(
                 i1.get::<ampere>(),
                 i2.get::<ampere>(),
                 i3.get::<ampere>(),
-                poti,
+                poti.get::<percent>(),
                 ntc.get::<degree_celsius>()
             );
         }

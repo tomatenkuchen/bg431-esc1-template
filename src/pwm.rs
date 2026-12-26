@@ -115,11 +115,11 @@ fn flat120(v_phases: [ElectricPotential; 3]) -> [ElectricPotential; 3] {
 fn set_voltage(
     pwm: &mut ComplementaryPwm<'static, peripherals::TIM1>,
     v_phases: [ElectricPotential; 3],
-    vbus: ElectricPotential,
+    vbus: &ElectricPotential,
 ) {
     let max_duty = pwm.get_max_duty();
     for (i, v) in v_phases.iter().enumerate() {
-        let duty = (*v / vbus).get::<ratio>() * max_duty as f32;
+        let duty = (*v / *vbus).get::<ratio>() * max_duty as f32;
         match i {
             0 => pwm.set_duty(Channel::Ch1, duty as u32),
             1 => pwm.set_duty(Channel::Ch2, duty as u32),
@@ -182,15 +182,13 @@ pub async fn pwm_task(
         w.set_mms(embassy_stm32::pac::timer::vals::Mms::UPDATE);
     });
 
-    let vbus = ElectricPotential::new::<volt>(21.);
-
     let v_d = ElectricPotential::new::<volt>(1.5);
 
     let mut angle = Angle::new::<uom::si::angle::radian>(0.);
 
     loop {
         // pwm
-        Timer::after_millis(5).await;
+        let sample = crate::adc::ADC_SAMPLE.wait().await;
 
         let ab = dq2ab(v_d.get::<volt>(), 0., angle);
         let abc = ab2abc(ab.0, ab.1);
@@ -201,7 +199,7 @@ pub async fn pwm_task(
         ];
         let v_modulated = flat120(abc_v);
 
-        set_voltage(&mut inverter, v_modulated, vbus);
+        set_voltage(&mut inverter, v_modulated, &sample.vbus);
 
         // info!("angle: {}", angle.get::<uom::si::angle::radian>());
         angle += Angle::new::<uom::si::angle::radian>(0.2);
