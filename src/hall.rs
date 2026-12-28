@@ -39,11 +39,11 @@ pub async fn hall_task(
         )
         .await;
 
-        defmt::info!(
-            "hall sensors: {}, {}, {}",
-            hall1.is_high(),
-            hall2.is_high(),
-            hall3.is_high()
-        );
+        // defmt::info!(
+        //     "hall sensors: {}, {}, {}",
+        //     hall1.is_high(),
+        //     hall2.is_high(),
+        //     hall3.is_high()
+        // );
     }
 }

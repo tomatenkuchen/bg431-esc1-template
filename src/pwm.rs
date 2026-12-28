@@ -30,7 +30,6 @@ use embassy_stm32::{
         simple_pwm::PwmPin,
     },
 };
-use embassy_time::Timer;
 use micromath::F32Ext;
 use panic_probe as _;
 use uom::si::{
@@ -118,15 +117,17 @@ fn set_voltage(
     vbus: &ElectricPotential,
 ) {
     let max_duty = pwm.get_max_duty();
-    for (i, v) in v_phases.iter().enumerate() {
-        let duty = (*v / *vbus).get::<ratio>() * max_duty as f32;
-        match i {
-            0 => pwm.set_duty(Channel::Ch1, duty as u32),
-            1 => pwm.set_duty(Channel::Ch2, duty as u32),
-            2 => pwm.set_duty(Channel::Ch3, duty as u32),
-            _ => (),
-        }
-    }
+    let duties = v_phases.map(|v| {
+        let r = (v / *vbus).get::<ratio>();
+        let d = r * max_duty as f32;
+        let du32 = d as u32;
+        let du32lim = if du32 > max_duty { max_duty } else { du32 };
+        du32lim
+    });
+
+    pwm.set_duty(Channel::Ch1, duties[0]);
+    pwm.set_duty(Channel::Ch2, duties[1]);
+    pwm.set_duty(Channel::Ch3, duties[2]);
 }
 
 #[embassy_executor::task]
@@ -157,7 +158,7 @@ pub async fn pwm_task(
         Some(pwmpin3n),
         None,
         None,
-        khz(16),
+        khz(32),
         CountingMode::EdgeAlignedUp,
     );
 
@@ -201,7 +202,11 @@ pub async fn pwm_task(
 
         set_voltage(&mut inverter, v_modulated, &sample.vbus);
 
-        // info!("angle: {}", angle.get::<uom::si::angle::radian>());
-        angle += Angle::new::<uom::si::angle::radian>(0.2);
+        // defmt::info!(
+        //     "angle: {}, vbus: {}",
+        //     angle.get::<uom::si::angle::radian>(),
+        //     &sample.vbus.get::<uom::si::electric_potential::volt>(),
+        // );
+        angle += Angle::new::<uom::si::angle::radian>(0.0020);
     }
 }
