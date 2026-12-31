@@ -27,9 +27,9 @@ pub async fn hall_task(
     exti7: Peri<'static, EXTI7>,
     exti8: Peri<'static, EXTI8>,
 ) {
-    let mut hall1 = ExtiInput::new(pb6, exti6, Pull::Down, crate::Irqs);
-    let mut hall2 = ExtiInput::new(pb7, exti7, Pull::Down, crate::Irqs);
-    let mut hall3 = ExtiInput::new(pb8, exti8, Pull::Down, crate::Irqs);
+    let mut hall1 = ExtiInput::new(pb6, exti6, Pull::None, crate::Irqs);
+    let mut hall2 = ExtiInput::new(pb7, exti7, Pull::None, crate::Irqs);
+    let mut hall3 = ExtiInput::new(pb8, exti8, Pull::None, crate::Irqs);
 
     loop {
         select3(

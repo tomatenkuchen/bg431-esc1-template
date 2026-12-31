@@ -20,7 +20,7 @@
 //! - [x] connect adc input with opamp outputs
 //! - [x] configure adc seqeuence for dma powered reading
 //! - [x] trigger adc measurement with every PWM cycle
-//! - [ ] transfer current, temperature and voltage data back to pwm
+//! - [x] transfer current, temperature and voltage data back to pwm
 
 extern crate uom;
 
