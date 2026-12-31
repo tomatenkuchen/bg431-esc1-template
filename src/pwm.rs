@@ -33,8 +33,12 @@ use embassy_stm32::{
 use micromath::F32Ext;
 use panic_probe as _;
 use uom::si::{
+    angle::radian,
+    angular_acceleration::radian_per_second_squared,
+    angular_velocity::radian_per_second,
     electric_potential::volt,
-    f32::{Angle, ElectricPotential},
+    f32::{Angle, AngularAcceleration, AngularVelocity, ElectricPotential, Frequency, Time},
+    frequency::{hertz, kilohertz},
     ratio::ratio,
 };
 
@@ -148,6 +152,8 @@ pub async fn pwm_task(
     let pwmpin2n = ComplementaryPwmPin::new(pa12, OutputType::PushPull);
     let pwmpin3n = ComplementaryPwmPin::new(pb15, OutputType::PushPull);
 
+    let f_pwm = uom::si::frequency::Frequency::new::<uom::si::frequency::kilohertz>(16.);
+
     let mut inverter = ComplementaryPwm::new(
         tim1,
         Some(pwmpin1),
@@ -158,7 +164,7 @@ pub async fn pwm_task(
         Some(pwmpin3n),
         None,
         None,
-        khz(32),
+        khz(f_pwm.get::<kilohertz>() as u32),
         CountingMode::EdgeAlignedUp,
     );
 
@@ -183,15 +189,18 @@ pub async fn pwm_task(
         w.set_mms(embassy_stm32::pac::timer::vals::Mms::UPDATE);
     });
 
-    let v_d = ElectricPotential::new::<volt>(1.5);
+    let v_d = ElectricPotential::new::<volt>(2.5);
 
-    let mut angle = Angle::new::<uom::si::angle::radian>(0.);
+    let mut angle = Angle::new::<radian>(0.);
+    let mut v = AngularVelocity::new::<radian_per_second>(0.);
+    let acceleration = AngularAcceleration::new::<radian_per_second_squared>(1. * 3.1416);
 
     loop {
+        let v_d_new = increase_voltage(&v_d, &v);
         // pwm
         let sample = crate::adc::ADC_SAMPLE.wait().await;
 
-        let ab = dq2ab(v_d.get::<volt>(), 0., angle);
+        let ab = dq2ab(v_d_new.get::<volt>(), 0., angle);
         let abc = ab2abc(ab.0, ab.1);
         let abc_v = [
             ElectricPotential::new::<volt>(abc.0),
@@ -202,11 +211,26 @@ pub async fn pwm_task(
 
         set_voltage(&mut inverter, v_modulated, &sample.vbus);
 
-        // defmt::info!(
-        //     "angle: {}, vbus: {}",
-        //     angle.get::<uom::si::angle::radian>(),
-        //     &sample.vbus.get::<uom::si::electric_potential::volt>(),
-        // );
-        angle += Angle::new::<uom::si::angle::radian>(0.0020);
+        increase_speed(&mut v, &acceleration, &f_pwm);
+
+        angle += (v / f_pwm).into();
     }
+}
+
+fn increase_speed(v: &mut AngularVelocity, a: &AngularAcceleration, f_pwm: &Frequency) {
+    let v_max = AngularVelocity::new::<radian_per_second>(50. * 3.1415);
+
+    if *v > v_max {
+        // do nothing. already fast enough
+        return;
+    }
+
+    // integrate acceleration over time
+    *v += (*a / *f_pwm).into();
+}
+
+fn increase_voltage(voltage: &ElectricPotential, v: &AngularVelocity) -> ElectricPotential {
+    let vf_factor =
+        ElectricPotential::new::<volt>(0.03) / AngularVelocity::new::<radian_per_second>(1.);
+    *voltage + vf_factor * *v
 }
