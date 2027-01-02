@@ -152,7 +152,7 @@ pub async fn pwm_task(
     let pwmpin2n = ComplementaryPwmPin::new(pa12, OutputType::PushPull);
     let pwmpin3n = ComplementaryPwmPin::new(pb15, OutputType::PushPull);
 
-    let f_pwm = uom::si::frequency::Frequency::new::<uom::si::frequency::kilohertz>(16.);
+    let f_pwm = Frequency::new::<kilohertz>(16.);
 
     let mut inverter = ComplementaryPwm::new(
         tim1,
@@ -192,11 +192,18 @@ pub async fn pwm_task(
     let v_d = ElectricPotential::new::<volt>(2.5);
 
     let mut angle = Angle::new::<radian>(0.);
-    let mut v = AngularVelocity::new::<radian_per_second>(0.);
-    let acceleration = AngularAcceleration::new::<radian_per_second_squared>(1. * 3.1416);
+    let mut v = AngularVelocity::new::<radian_per_second>(0.31415);
 
     loop {
+        if let Some(state) = crate::hall::HALL_STATE.try_take() {
+            angle = state.angle;
+            v = state.speed;
+        }
+
+        angle += (v / f_pwm).into();
+
         let v_d_new = increase_voltage(&v_d, &v);
+
         // pwm
         let sample = crate::adc::ADC_SAMPLE.wait().await;
 
@@ -210,23 +217,7 @@ pub async fn pwm_task(
         let v_modulated = flat120(abc_v);
 
         set_voltage(&mut inverter, v_modulated, &sample.vbus);
-
-        increase_speed(&mut v, &acceleration, &f_pwm);
-
-        angle += (v / f_pwm).into();
     }
-}
-
-fn increase_speed(v: &mut AngularVelocity, a: &AngularAcceleration, f_pwm: &Frequency) {
-    let v_max = AngularVelocity::new::<radian_per_second>(50. * 3.1415);
-
-    if *v > v_max {
-        // do nothing. already fast enough
-        return;
-    }
-
-    // integrate acceleration over time
-    *v += (*a / *f_pwm).into();
 }
 
 fn increase_voltage(voltage: &ElectricPotential, v: &AngularVelocity) -> ElectricPotential {

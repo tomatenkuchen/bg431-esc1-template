@@ -211,18 +211,18 @@ pub async fn adc_task(
         if cnt % 16000 == 0 {
             // avoid printing it all. it overstuffs logging
 
-            defmt::info!(
-                "VBUS: {}V,\tBEMF: {}V, {}V, {}V,\tI1: {}A, {}A, {}A,\tPOTI: {}%,\tNTC: {}°C",
-                vbus.get::<volt>(),
-                bemf1.get::<volt>(),
-                bemf2.get::<volt>(),
-                bemf3.get::<volt>(),
-                i1.get::<ampere>(),
-                i2.get::<ampere>(),
-                i3.get::<ampere>(),
-                poti.get::<percent>(),
-                ntc.get::<degree_celsius>()
-            );
+            // defmt::info!(
+            //     "VBUS: {}V,\tBEMF: {}V, {}V, {}V,\tI1: {}A, {}A, {}A,\tPOTI: {}%,\tNTC: {}°C",
+            //     vbus.get::<volt>(),
+            //     bemf1.get::<volt>(),
+            //     bemf2.get::<volt>(),
+            //     bemf3.get::<volt>(),
+            //     i1.get::<ampere>(),
+            //     i2.get::<ampere>(),
+            //     i3.get::<ampere>(),
+            //     poti.get::<percent>(),
+            //     ntc.get::<degree_celsius>()
+            // );
         }
     }
 }
